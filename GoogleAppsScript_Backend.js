@@ -101,7 +101,7 @@ function handleAction(data) {
   if (isSubmit) {
     return handleSubmit(data);
   } else if (isLogin) {
-    return handleLogin(data.student, data.pin);
+    return handleLogin(data.student, data.pin, data.track);
   } else if (action === "ping" || (!data.student && !data.pin)) {
     return handlePing();
   } else {
@@ -115,9 +115,10 @@ function handleAction(data) {
 /**
  * Handles Student PIN Authentication & Log Retrieval
  */
-function handleLogin(studentName, studentPin) {
+function handleLogin(studentName, studentPin, requestedTrack) {
   var student = String(studentName || "").trim();
   var pin = String(studentPin || "").trim();
+  var trackFilter = String(requestedTrack || "").trim().toUpperCase();
 
   if (!student || !pin) {
     return { success: false, message: "Please select a student and provide a 4-digit PIN." };
@@ -198,6 +199,7 @@ function handleLogin(studentName, studentPin) {
 
     var cTs  = findCol(rawHeaders, ["time", "date", "horodateur"], 0);
     var cSt  = findCol(rawHeaders, ["student", "nom", "name"], 1);
+    var cTrk = findTrackCol(rawHeaders, -1);
     var cMod = findModuleCol(rawHeaders, hasPinCol ? 3 : 2);
     var cSes = findCol(rawHeaders, ["session"], hasPinCol ? 4 : 3);
     var cVoc = findCol(rawHeaders, ["vocab", "word", "lexique"], hasPinCol ? 5 : 4);
@@ -220,6 +222,16 @@ function handleLogin(studentName, studentPin) {
 
         var modVal = String(row[cMod] || "").trim();
         var sesVal = String(row[cSes] || "").trim();
+        var trkVal = (cTrk !== -1 && row[cTrk] != null) ? String(row[cTrk]).trim() : "";
+
+        // Fallback inference: if track column was empty or not found, deduce from module name
+        if (!trkVal) {
+          if (/travel|weather|tech|decarbon/i.test(modVal)) {
+            trkVal = "AG";
+          } else if (/airline|airframe|flight|meteorology|safety|security|crisis/i.test(modVal)) {
+            trkVal = "AAS";
+          }
+        }
 
         // Self-healing: if modVal captured a PIN and sesVal contains "Module", fix column offset
         if (/^\d{4}$/.test(modVal) && /module/i.test(sesVal)) {
@@ -229,6 +241,7 @@ function handleLogin(studentName, studentPin) {
 
         logs.push({
           timestamp: ts,
+          track: trkVal,
           module: modVal,
           session: sesVal,
           vocab: String(row[cVoc] || ""),
@@ -446,6 +459,16 @@ function findCol(headers, words, fallback) {
   for (var i = 0; i < headers.length; i++) {
     for (var w = 0; w < words.length; w++) {
       if (headers[i].indexOf(words[w]) !== -1) return i;
+    }
+  }
+  return fallback;
+}
+
+function findTrackCol(headers, fallback) {
+  for (var i = 0; i < headers.length; i++) {
+    var h = headers[i];
+    if (h.indexOf("track") !== -1 || h.indexOf("curriculum") !== -1 || h.indexOf("filière") !== -1 || h.indexOf("filiere") !== -1) {
+      return i;
     }
   }
   return fallback;
